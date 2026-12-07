@@ -15,7 +15,7 @@ Python executable to use. Defaults to a working py -3, python, or python3.
 [CmdletBinding()]
 param(
     [string]$RepoDir,
-    [string]$BinDir = $(if ($env:APM_OVERLAY_BIN_DIR) { $env:APM_OVERLAY_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'apm-overlay\bin' }),
+    [string]$BinDir = $(if ($env:APM_OVERLAY_BIN_DIR) { $env:APM_OVERLAY_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\apm-overlay\bin' }),
     [string]$OverlaysDir = $env:APM_OVERLAYS_DIR,
     [string]$OverlaysDirs = $env:APM_OVERLAYS_DIRS,
     [string]$Python,
@@ -61,6 +61,22 @@ function Add-OverlayBinToPath {
     }
     if ([string]::IsNullOrEmpty($Existing)) { return $Directory }
     return "$Directory;$Existing"
+}
+
+function ConvertTo-OverlayLauncherPath {
+    param([string]$Path, [string]$LocalAppData)
+    # CMD decodes batch files with the console code page, so keep the launcher
+    # ASCII and let CMD expand %LOCALAPPDATA% (which may be Unicode) at runtime.
+    $root = if ($LocalAppData) { $LocalAppData.TrimEnd('\', '/') } else { '' }
+    if ($root -and $Path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+        $result = '%LOCALAPPDATA%' + $Path.Substring($root.Length).Replace('%', '%%')
+    } else {
+        $result = $Path.Replace('%', '%%')
+    }
+    if ($result -match '[^\x20-\x7E]') {
+        throw "The launcher cannot reference non-ASCII path '$Path' outside %LOCALAPPDATA%. Install the repository under %LOCALAPPDATA% or an ASCII-only path."
+    }
+    return $result
 }
 
 function Get-OverlayEnvironment {
@@ -116,6 +132,8 @@ if (-not $OverlaysDir) { $OverlaysDir = Join-Path $RepoDir 'overlays' }
 $venvDir = Join-Path $RepoDir '.venv'
 $venvPython = Join-Path $venvDir 'Scripts\python.exe'
 $launcher = Join-Path $BinDir 'apm-overlay.cmd'
+$launcherPython = ConvertTo-OverlayLauncherPath $venvPython $env:LOCALAPPDATA
+$launcherScript = ConvertTo-OverlayLauncherPath $scriptPath $env:LOCALAPPDATA
 
 Write-Host "Installing apm-overlay from $RepoDir"
 if ($DryRun) {
@@ -131,21 +149,14 @@ if ($DryRun) {
     }
     Invoke-OverlayPython $venvPython @('-m', 'pip', 'install', 'click', 'pyyaml')
     New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
-    $quotedPython = $venvPython.Replace('%', '%%')
-    $quotedScript = $scriptPath.Replace('%', '%%')
-    # CMD reads batch files using the console code page, not their UTF-8 encoding.
     $content = @"
 @echo off
 setlocal DisableDelayedExpansion
-for /f "tokens=2 delims=:" %%c in ('chcp') do set "_APM_OVERLAY_CP=%%c"
-chcp 65001 >nul
-"$quotedPython" "$quotedScript" %*
-set "_APM_OVERLAY_EXIT=%errorlevel%"
-chcp %_APM_OVERLAY_CP% >nul
-exit /b %_APM_OVERLAY_EXIT%
+"$launcherPython" "$launcherScript" %*
+exit /b %errorlevel%
 "@
     $content = $content.Replace("`r`n", "`n").Replace("`n", "`r`n") + "`r`n"
-    [IO.File]::WriteAllText($launcher, $content, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($launcher, $content, [Text.Encoding]::ASCII)
 }
 Update-OverlayEnvironment -Directory $BinDir -Library $OverlaysDir -Libraries $OverlaysDirs -NoPersist:$NoPersist -DryRun:$DryRun
 if ($DryRun) {

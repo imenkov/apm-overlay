@@ -243,8 +243,10 @@ Install Python from python.org, restart your terminal, or pass
 
 ### PowerShell blocks a downloaded installer
 
-Review the script first. If your policy permits it, unblock the downloaded file
-with `Unblock-File .\install.ps1` (or `.\tools\local-install.ps1` for a clone).
+The README's in-memory bootstrap does not run script files, so execution
+policies that block scripts do not stop it. For a clone, review the script
+first. If your policy permits it, unblock the downloaded file
+with `Unblock-File .\tools\local-install.ps1`.
 For a one-time invocation, use
 `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\local-install.ps1`.
 Do not change machine-wide execution policy; managed policies may still prevent

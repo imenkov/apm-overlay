@@ -9,10 +9,10 @@ Bootstrap apm-overlay on Windows.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = $(if ($env:VERSION) { $env:VERSION } else { 'main' }),
+    [string]$Version = $(if ($env:APM_OVERLAY_VERSION) { $env:APM_OVERLAY_VERSION } else { 'main' }),
     [string]$Repository = $(if ($env:APM_OVERLAY_REPO) { $env:APM_OVERLAY_REPO } else { 'imenkov/apm-overlay' }),
-    [string]$InstallHome = $(if ($env:APM_OVERLAY_HOME) { $env:APM_OVERLAY_HOME } else { Join-Path $env:LOCALAPPDATA 'apm-overlay\repo' }),
-    [string]$BinDir = $(if ($env:APM_OVERLAY_BIN_DIR) { $env:APM_OVERLAY_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'apm-overlay\bin' }),
+    [string]$InstallHome = $(if ($env:APM_OVERLAY_HOME) { $env:APM_OVERLAY_HOME } else { Join-Path $env:LOCALAPPDATA 'Programs\apm-overlay\repo' }),
+    [string]$BinDir = $(if ($env:APM_OVERLAY_BIN_DIR) { $env:APM_OVERLAY_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\apm-overlay\bin' }),
     [string]$OverlaysDir = $env:APM_OVERLAYS_DIR,
     [string]$OverlaysDirs = $env:APM_OVERLAYS_DIRS,
     [string]$Python,
@@ -84,4 +84,7 @@ if ($PSBoundParameters.ContainsKey('OverlaysDirs') -or (
 )) {
     $options.OverlaysDirs = $OverlaysDirs
 }
-& $localInstaller @options
+# Run the checked-out installer in memory, like this bootstrap, so execution
+# policies that block script files do not stop an in-memory bootstrap.
+$installerText = [IO.File]::ReadAllText($localInstaller, [Text.Encoding]::UTF8)
+& ([scriptblock]::Create($installerText)) @options

@@ -73,9 +73,14 @@ apm-overlay --version
 apm-overlay list
 ```
 
-The Windows installer creates `<repo>\.venv` and an `apm-overlay.cmd`
-launcher. Bootstrap defaults are `$env:LOCALAPPDATA\apm-overlay\repo` for
-the checkout and `$env:LOCALAPPDATA\apm-overlay\bin` for the launcher.
+The Windows installer creates `<repo>\.venv` and an ASCII `apm-overlay.cmd`
+launcher. Bootstrap defaults are `$env:LOCALAPPDATA\Programs\apm-overlay\repo`
+for the checkout and `$env:LOCALAPPDATA\Programs\apm-overlay\bin` for the
+launcher. The launcher refers to paths under `%LOCALAPPDATA%` through that
+variable, expanded at runtime, so non-ASCII user profile names work; a repository
+outside `%LOCALAPPDATA%` must have an ASCII-only path.
+The bootstrap runs the checked-out installer in memory too, so execution
+policies that block script files do not interrupt it.
 It updates the current process and **persistent user** PATH and overlay
 configuration, without requiring administrator rights. Restart other open
 terminals to pick up those changes. The launcher also works in Command Prompt.
@@ -98,7 +103,7 @@ Without either setting, the installed repository's `overlays` directory is used.
 
 Bootstrap accepts `-InstallHome`, `-Repository` (`owner/repo`), `-Version`,
 and the same `-BinDir`, `-Python`, library, `-NoPersist` and `-DryRun` options.
-It also honors `APM_OVERLAY_HOME`, `APM_OVERLAY_REPO`, `VERSION`,
+It also honors `APM_OVERLAY_HOME`, `APM_OVERLAY_REPO`, `APM_OVERLAY_VERSION`,
 `APM_OVERLAY_BIN_DIR`, `APM_OVERLAYS_DIRS` and `APM_OVERLAYS_DIR`.
 Repeat installs update the requested branch to its fetched tip; a dirty
 checkout or mismatched origin is rejected rather than overwritten.

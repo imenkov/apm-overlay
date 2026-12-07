@@ -8,7 +8,7 @@ $parseErrors = $null
 $installer = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\local-install.ps1'
 $ast = [Management.Automation.Language.Parser]::ParseFile($installer, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors) { throw ($parseErrors -join "`n") }
-$helpers = @('Add-OverlayBinToPath', 'Get-OverlayEnvironment', 'Set-OverlayEnvironment', 'Update-OverlayEnvironment')
+$helpers = @('Add-OverlayBinToPath', 'ConvertTo-OverlayLauncherPath', 'Get-OverlayEnvironment', 'Set-OverlayEnvironment', 'Update-OverlayEnvironment')
 foreach ($node in $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     if ($node.Name -in $helpers) { Invoke-Expression $node.Extent.Text }
 }
@@ -57,4 +57,11 @@ Assert-Equal $values['Process:APM_OVERLAYS_DIR'] 'C:\fallback'
 $before = $writes
 Update-OverlayEnvironment -Directory 'C:\dry run' -Libraries 'C:\dry' -DryRun
 Assert-Equal $writes $before
+
+$unicodeLocal = "C:\Users\Jos$([char]0xE9)\AppData\Local"
+Assert-Equal (ConvertTo-OverlayLauncherPath "$($unicodeLocal.ToUpperInvariant())\Programs\100%\python.exe" "$unicodeLocal\") '%LOCALAPPDATA%\Programs\100%%\python.exe'
+Assert-Equal (ConvertTo-OverlayLauncherPath 'C:\Local2\tool' 'C:\Local') 'C:\Local2\tool'
+$rejected = $false
+try { ConvertTo-OverlayLauncherPath "C:\caf$([char]0xE9)\tool" $unicodeLocal } catch { $rejected = $_.Exception.Message -match 'non-ASCII' }
+if (-not $rejected) { throw 'Non-ASCII path outside LOCALAPPDATA was not rejected' }
 Write-Host 'Environment tests passed'

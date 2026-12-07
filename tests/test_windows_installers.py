@@ -23,7 +23,8 @@ class WindowsInstallerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="apm overlay ")
         self.root = Path(self.temp.name)
-        self.repo = self.root / "source repo caf\u00e9"
+        self.local_app_data = self.root / "Local caf\u00e9"
+        self.repo = self.local_app_data / "Programs" / "apm-overlay" / "repo"
         (self.repo / "tools").mkdir(parents=True)
         for name in ("apm-overlay", "local-install.ps1"):
             shutil.copy2(REPO_ROOT / "tools" / name, self.repo / "tools" / name)
@@ -43,11 +44,13 @@ class WindowsInstallerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_ps(self, shell: str, code: str, env: dict | None = None):
+    def run_ps(self, shell: str, code: str, env: dict | None = None, policy: str = "Bypass"):
         environment = os.environ.copy()
         environment.pop("APM_OVERLAYS_DIRS", None)
         environment.pop("APM_OVERLAYS_DIR", None)
+        environment.pop("APM_OVERLAY_VERSION", None)
         environment["PYTHONIOENCODING"] = "utf-8"
+        environment["LOCALAPPDATA"] = str(self.local_app_data)
         if env:
             environment.update(env)
         script = (
@@ -57,7 +60,7 @@ class WindowsInstallerTests(unittest.TestCase):
         )
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
         return subprocess.run(
-            [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+            [shell, "-NoProfile", "-ExecutionPolicy", policy, "-EncodedCommand", encoded],
             env=environment,
             capture_output=True,
             encoding="utf-8-sig",
@@ -90,15 +93,27 @@ class WindowsInstallerTests(unittest.TestCase):
                 result = self.run_ps(
                     shell,
                     command + "; " + command
-                    + "; chcp 437 > $null; apm-overlay --version; if ($LASTEXITCODE -ne 0) { throw 'Launcher failed' }; "
+                    + "; apm-overlay --version; if ($LASTEXITCODE -ne 0) { throw 'Launcher failed' }; "
                     + "apm-overlay list; if ($LASTEXITCODE -ne 0) { throw 'List failed' }; "
                     + "apm-overlay show 'space overlay'; if ($LASTEXITCODE -ne 0) { throw 'Arguments lost' }; "
-                    + "apm-overlay show missing; if ($LASTEXITCODE -ne 1) { throw 'Exit code lost' }; "
-                    + "if ((chcp) -notmatch '437') { throw 'Console code page was not restored' }",
+                    + "apm-overlay show missing; if ($LASTEXITCODE -ne 1) { throw 'Exit code lost' }",
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("apm-overlay, version", result.stdout)
                 self.assertIn("arguments with spaces", result.stdout)
+                launcher = (self.bin / "apm-overlay.cmd").read_bytes().decode("ascii")
+                self.assertIn(
+                    '"%LOCALAPPDATA%\\Programs\\apm-overlay\\repo\\.venv\\Scripts\\python.exe"',
+                    launcher,
+                )
+
+    def test_non_ascii_path_outside_local_app_data_fails_before_writing(self):
+        self.local_app_data = self.root / "other local"
+        result = self.run_ps(self.shells[0], self.local_command(NoPersist=True))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("non-ASCII path", result.stderr)
+        self.assertFalse(self.bin.exists())
+        self.assertFalse((self.repo / ".venv").exists())
 
     def test_local_dry_run_leaves_files_and_process_environment_unchanged(self):
         for shell in self.shells:
@@ -153,7 +168,7 @@ if "clone" in args:
     (target / "tools" / "local-install.ps1").write_text(
         "[CmdletBinding()] param($RepoDir, $BinDir, $OverlaysDir, $OverlaysDirs, $Python, [switch]$NoPersist)\\n"
         "if ($env:TEST_INSTALL_FAIL) { throw 'local installer failed' }\\n"
-        "$PSBoundParameters | ConvertTo-Json | Set-Content -LiteralPath $env:TEST_INSTALL_LOG\\n"
+        "$PSBoundParameters | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $env:TEST_INSTALL_LOG\\n"
     )
 elif "get-url" in args:
     print("https://github.com/imenkov/apm-overlay.git")
@@ -224,6 +239,36 @@ elif "checkout" in args and os.environ.get("TEST_CHECKOUT_FAIL"):
                 options = json.loads(Path(env["TEST_INSTALL_LOG"]).read_text(encoding="utf-8-sig"))
                 self.assertEqual(options["OverlaysDir"], "C:\\explicit library")
                 self.assertNotIn("OverlaysDirs", options)
+
+    def test_in_memory_bootstrap_under_restricted_policy_uses_defaults(self):
+        env = {
+            **self.create_fake_git(),
+            "TEST_TAG": "1",
+            "APM_OVERLAY_VERSION": "v2.0",
+            "VERSION": "ignored",
+        }
+        programs = self.local_app_data / "Programs" / "apm-overlay"
+        for shell in self.shells:
+            with self.subTest(shell=shell):
+                shutil.rmtree(programs, ignore_errors=True)
+                result = self.run_ps(
+                    shell,
+                    "$installer = [IO.File]::ReadAllText("
+                    f"{ps_quote(REPO_ROOT / 'install.ps1')}, [Text.Encoding]::UTF8); "
+                    "& ([scriptblock]::Create($installer)) -NoPersist",
+                    env=env,
+                    policy="Restricted",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = [
+                    json.loads(line)
+                    for line in Path(env["TEST_GIT_LOG"]).read_text().splitlines()
+                ]
+                self.assertIn(
+                    ["-C", str(programs / "repo"), "checkout", "--detach", "v2.0", "--"], calls
+                )
+                options = json.loads(Path(env["TEST_INSTALL_LOG"]).read_text(encoding="utf-8-sig"))
+                self.assertEqual(options["BinDir"], str(programs / "bin"))
 
     def test_bootstrap_dry_run_does_not_clone(self):
         env = self.create_fake_git()
