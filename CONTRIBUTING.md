@@ -34,13 +34,33 @@ python3 -m venv .venv
 .venv/bin/python tools/apm-overlay --help
 ```
 
+On Windows (PowerShell 5.1 or 7):
+
+```powershell
+git clone https://github.com/imenkov/apm-overlay.git
+Set-Location apm-overlay
+.\tools\local-install.ps1 -NoPersist
+.\.venv\Scripts\python.exe tools\apm-overlay --help
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Use `-Python 'C:\path\to\python.exe'` if Python is not discoverable via
+`py -3`, `python` or `python3`. `-NoPersist` keeps the install from updating
+the persistent user environment. Tests use temporary repositories and mock
+persistent environment writes; they do not modify real global APM state.
+The Windows installer tests exercise both installed PowerShell versions and
+install dependencies into temporary virtual environments, so network access
+to the configured Python package index is required.
+
 ## Project layout
 
 | Path | Role |
 |---|---|
 | `tools/apm-overlay` | Single-file Python CLI (Click + PyYAML). |
 | `tools/local-install.sh` | Local installer (venv + launcher). |
+| `tools/local-install.ps1` | Windows local installer (venv + CMD launcher + user environment). |
 | `install.sh` | Bootstrap installer used via `curl ... \| sh`. |
+| `install.ps1` | Native Windows bootstrap installer. |
 | `overlays/` | Example overlay library (each subdir is an apm project). |
 | `docs/` | Architecture and usage reference. |
 
@@ -61,6 +81,17 @@ and code map.
    ```
    Use `--dry-run` to exercise `install` / `uninstall` paths without touching
    real apm state.
+
+   Run the regression suite with `.venv/bin/python -m unittest discover -s tests -v`
+   on macOS/Linux. On Windows, use:
+
+   ```powershell
+   .\.venv\Scripts\python.exe tools\apm-overlay --version
+   .\.venv\Scripts\python.exe tools\apm-overlay --help
+   $env:APM_OVERLAYS_DIR = Join-Path $PWD 'overlays'
+   .\.venv\Scripts\python.exe tools\apm-overlay list
+   .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+   ```
 
 ## Commit messages
 

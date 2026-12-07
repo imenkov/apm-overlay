@@ -43,7 +43,7 @@ class ApmOverlayCliTests(unittest.TestCase):
             f"{dependency_lines}"
             "  mcp: []\n"
         )
-        (overlay / "apm.yml").write_text(manifest)
+        (overlay / "apm.yml").write_text(manifest, encoding="utf-8")
         return overlay
 
     def create_fake_apm(self) -> Path:
@@ -92,12 +92,19 @@ locked = accepted[:int(os.environ.get("FAKE_APM_LOCK_COUNT", len(accepted)))]
 raise SystemExit(int(os.environ.get("FAKE_APM_EXIT_CODE", "0")))
 """
         )
-        apm.chmod(0o755)
+        if os.name == "nt":
+            (bin_dir / "apm.cmd").write_text(
+                f'@echo off\n"{sys.executable}" "{apm}" %*\nexit /b %errorlevel%\n'
+            )
+        else:
+            apm.chmod(0o755)
         return bin_dir
 
     def run_cli(self, *args: str, cwd: Path | None = None, env: dict | None = None):
         process_env = os.environ.copy()
         process_env["HOME"] = str(self.home)
+        process_env["USERPROFILE"] = str(self.home)
+        process_env["PYTHONIOENCODING"] = "utf-8"
         process_env["PYTHONPATH"] = os.pathsep.join(path for path in sys.path if path)
         process_env.pop("APM_OVERLAYS_DIRS", None)
         process_env.pop("APM_OVERLAYS_DIR", None)
@@ -108,6 +115,7 @@ raise SystemExit(int(os.environ.get("FAKE_APM_EXIT_CODE", "0")))
             cwd=cwd or self.root,
             env=process_env,
             text=True,
+            encoding="utf-8",
             capture_output=True,
             check=False,
         )
@@ -179,6 +187,17 @@ raise SystemExit(int(os.environ.get("FAKE_APM_EXIT_CODE", "0")))
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, (overlay / "apm.yml").read_text())
+
+    def test_unicode_manifest_is_read_as_utf8(self):
+        library = self.root / "library"
+        overlay = self.create_overlay(library, "unicode", "Caf\u00e9 \u65e5\u672c")
+        env = {"APM_OVERLAYS_DIR": str(library), "PYTHONUTF8": "0"}
+        shown = self.run_cli("show", "unicode", env=env)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertEqual(shown.stdout, (overlay / "apm.yml").read_text(encoding="utf-8"))
+        listed = self.run_cli("list", env=env)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("Caf\u00e9 \u65e5\u672c", listed.stdout)
 
     def test_show_and_install_reject_ambiguous_names_with_all_matches(self):
         first = self.root / "first"

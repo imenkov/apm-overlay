@@ -41,3 +41,30 @@ jobs:
             --exclude-dir=.agents \
             --exclude=ci.yml \
             .
+
+  windows-smoke-test:
+    name: Windows smoke test
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install click pyyaml
+
+      - name: Validate CLI and Windows installers
+        run: |
+          python tools/apm-overlay --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/apm-overlay --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:APM_OVERLAYS_DIR = Join-Path $PWD 'overlays'
+          python tools/apm-overlay list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -v
+          exit $LASTEXITCODE

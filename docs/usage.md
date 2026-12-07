@@ -203,6 +203,21 @@ Set it in your shell rc, e.g.:
 export APM_OVERLAYS_DIRS="$HOME/src/team-overlays:$HOME/src/personal-overlays"
 ```
 
+In PowerShell, use semicolons between libraries:
+
+```powershell
+$env:APM_OVERLAYS_DIRS = "$HOME\team-overlays;$HOME\personal-overlays"
+apm-overlay list
+```
+
+That assignment affects only the current process. To persist user configuration,
+run the Windows local installer with `-OverlaysDirs` (or `-OverlaysDir` for one
+library); it also adds the launcher to user PATH. `-NoPersist` limits changes
+to the invoking process and `-DryRun` changes nothing. The installer clears
+the unselected library variable to prevent stale plural values from masking
+an explicitly selected singular value. `-NoPersist` leaves previously saved
+user settings alone. See [Windows installation](../README.md#windows-powershell-51-or-7).
+
 Empty entries are ignored, `~` is expanded, and duplicate paths are removed
 without changing the configured search order. Library order does not resolve
 duplicate overlay names: `show` and `install` reject ambiguity rather than
@@ -218,6 +233,39 @@ silently choosing one.
 | ≠0 | apm itself failed; state file is left untouched |
 
 ## Troubleshooting
+
+### Windows installer cannot find Python
+
+The installer requires a working Python 3.9+ with `venv` and `pip`. A Windows
+Store App Execution Alias may appear on PATH even when Python is not installed.
+Install Python from python.org, restart your terminal, or pass
+`-Python 'C:\path\to\python.exe'`. The installer does not install Python itself.
+
+### PowerShell blocks a downloaded installer
+
+The README's in-memory bootstrap does not run script files, so execution
+policies that block scripts do not stop it. For a clone, review the script
+first. If your policy permits it, unblock the downloaded file
+with `Unblock-File .\tools\local-install.ps1`.
+For a one-time invocation, use
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\local-install.ps1`.
+Do not change machine-wide execution policy; managed policies may still prevent
+execution. A separate PowerShell process configures itself and persistent user
+settings, so restart your original terminal afterwards.
+
+### Windows cannot find apm-overlay or apm
+
+Restart terminals opened before installation. `Get-Command apm-overlay, apm`
+shows what PowerShell resolves. If installation used `-NoPersist`, run the
+installer again in the terminal where you want to use it, or add the selected
+bin directory to that process's PATH. APM is a separate prerequisite; install
+it using the official Windows installer linked from the README.
+
+### Existing virtual environment is not a Windows environment
+
+A virtual environment copied from macOS/Linux cannot be reused on Windows.
+Move the repository's `.venv` directory aside, then rerun the Windows local
+installer to create one with `Scripts\python.exe`.
 
 ### "Overlays directory does not exist"
 
