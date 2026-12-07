@@ -86,7 +86,7 @@ def load_yaml(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        with path.open() as f:
+        with path.open(encoding="utf-8") as f:
             return yaml.safe_load(f) or {}
     except yaml.YAMLError as e:
         raise click.ClickException(f"Failed to parse YAML at {path}: {e}")
@@ -96,7 +96,7 @@ def load_state(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        with path.open() as f:
+        with path.open(encoding="utf-8") as f:
             return json.load(f) or {}
     except json.JSONDecodeError as e:
         raise click.ClickException(f"Corrupt state file {path}: {e}")
@@ -105,7 +105,7 @@ def load_state(path: Path) -> dict:
 def save_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w") as f:
+    with tmp.open("w", encoding="utf-8") as f:
         json.dump(state, f, indent=2, sort_keys=True)
     tmp.replace(path)
 
@@ -267,7 +267,7 @@ def run_apm(args: list[str], dry_run: bool, verbose: bool) -> int:
     apm_bin = shutil.which("apm")
     if not apm_bin:
         raise click.ClickException("`apm` not found on PATH.")
-    return subprocess.call(cmd)
+    return subprocess.call([apm_bin, *args])
 
 
 # ---------- CLI ----------
@@ -310,7 +310,7 @@ def cmd_list():
 @click.argument("name")
 def cmd_show(name):
     """Print an overlay's apm.yml."""
-    click.echo((overlay_path(name) / "apm.yml").read_text(), nl=False)
+    click.echo((overlay_path(name) / "apm.yml").read_text(encoding="utf-8"), nl=False)
 
 
 def _print_scope_status(scope_global: bool) -> None:
