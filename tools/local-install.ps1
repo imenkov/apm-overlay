@@ -63,11 +63,42 @@ function Add-OverlayBinToPath {
     return "$Directory;$Existing"
 }
 
+function Get-OverlayLongPath {
+    param([string]$Path)
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not $full.Contains('~')) { return $full }
+    # Expand 8.3 short names (for example C:\Users\RUNNER~1) on the deepest
+    # existing ancestor; the remainder may not exist yet.
+    $existing = $full
+    $suffix = ''
+    while ($existing -and -not (Test-Path -LiteralPath $existing)) {
+        $suffix = '\' + (Split-Path -Leaf $existing) + $suffix
+        $existing = Split-Path -Parent $existing
+    }
+    if (-not $existing) { return $full }
+    try {
+        if (-not ('ApmOverlay.NativePath' -as [type])) {
+            Add-Type -Namespace ApmOverlay -Name NativePath -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern uint GetLongPathName(string shortPath, System.Text.StringBuilder longPath, uint bufferLength);
+'@
+        }
+        $buffer = [Text.StringBuilder]::new(32768)
+        if ([ApmOverlay.NativePath]::GetLongPathName($existing, $buffer, $buffer.Capacity) -gt 0) {
+            return $buffer.ToString() + $suffix
+        }
+    } catch {
+        Write-Verbose "Could not expand short path names in ${full}: $_"
+    }
+    return $full
+}
+
 function ConvertTo-OverlayLauncherPath {
     param([string]$Path, [string]$LocalAppData)
     # CMD decodes batch files with the console code page, so keep the launcher
     # ASCII and let CMD expand %LOCALAPPDATA% (which may be Unicode) at runtime.
-    $root = if ($LocalAppData) { $LocalAppData.TrimEnd('\', '/') } else { '' }
+    $Path = Get-OverlayLongPath $Path
+    $root = if ($LocalAppData) { (Get-OverlayLongPath $LocalAppData).TrimEnd('\', '/') } else { '' }
     if ($root -and $Path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
         $result = '%LOCALAPPDATA%' + $Path.Substring($root.Length).Replace('%', '%%')
     } else {

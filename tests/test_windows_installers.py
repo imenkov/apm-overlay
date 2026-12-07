@@ -107,6 +107,24 @@ class WindowsInstallerTests(unittest.TestCase):
                     launcher,
                 )
 
+    def test_short_name_local_app_data_is_tokenized(self):
+        import ctypes
+
+        buffer = ctypes.create_unicode_buffer(32768)
+        ctypes.windll.kernel32.GetShortPathNameW(str(self.local_app_data), buffer, len(buffer))
+        if "~" not in buffer.value:
+            self.skipTest("8.3 short names are unavailable on this volume")
+        self.local_app_data = Path(buffer.value)
+        result = self.run_ps(
+            self.shells[0],
+            self.local_command(NoPersist=True)
+            + "; apm-overlay --version; if ($LASTEXITCODE -ne 0) { throw 'Launcher failed' }",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("apm-overlay, version", result.stdout)
+        launcher = (self.bin / "apm-overlay.cmd").read_bytes().decode("ascii")
+        self.assertIn('"%LOCALAPPDATA%\\Programs\\apm-overlay\\repo\\tools\\apm-overlay"', launcher)
+
     def test_non_ascii_path_outside_local_app_data_fails_before_writing(self):
         self.local_app_data = self.root / "other local"
         result = self.run_ps(self.shells[0], self.local_command(NoPersist=True))

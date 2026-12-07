@@ -8,7 +8,7 @@ $parseErrors = $null
 $installer = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\local-install.ps1'
 $ast = [Management.Automation.Language.Parser]::ParseFile($installer, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors) { throw ($parseErrors -join "`n") }
-$helpers = @('Add-OverlayBinToPath', 'ConvertTo-OverlayLauncherPath', 'Get-OverlayEnvironment', 'Set-OverlayEnvironment', 'Update-OverlayEnvironment')
+$helpers = @('Add-OverlayBinToPath', 'Get-OverlayLongPath', 'ConvertTo-OverlayLauncherPath', 'Get-OverlayEnvironment', 'Set-OverlayEnvironment', 'Update-OverlayEnvironment')
 foreach ($node in $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     if ($node.Name -in $helpers) { Invoke-Expression $node.Extent.Text }
 }
